@@ -8,7 +8,8 @@ from datetime import timedelta
 from app.domain.status import OrderStatus
 
 # Cuánto se guarda el stock de un pedido sin pagar antes de liberarlo.
-RESERVATION_TTL = timedelta(minutes=15)
+# Supuesto mío, a confirmar con el Product Owner.
+RESERVATION_TTL = timedelta(minutes=30)
 
 # Estados desde los que el cliente puede cancelar. Una vez despachado, no.
 CANCELLABLE_STATES = frozenset({OrderStatus.PENDING, OrderStatus.PAID})

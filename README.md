@@ -39,9 +39,11 @@ docker compose run --rm app pytest # tests de dominio y de punta a punta contra 
 - **Stock:** al crear el pedido se reserva; la reserva vence si no llega el pago y se confirma
   (sale del stock físico) cuando llega. Las filas de producto se bloquean (`SELECT … FOR
   UPDATE`) para que dos pedidos simultáneos no reserven la misma unidad.
-- **Webhook idempotente:** el proveedor puede reenviar el mismo evento. La clave primaria por
+- **Webhook idempotente:** asumo que el proveedor puede reenviar el mismo evento (a confirmar). La clave primaria por
   `event_id` en `payment_events` hace que un reenvío no vuelva a marcar el pedido como pagado,
   incluso si dos entregas llegan a la vez.
+- **Esquema en `db/schema.sql`:** el DDL de PostgreSQL, generado desde las tablas de
+  `app/db.py` con `docker compose run --rm app python -m app.ddl > db/schema.sql`.
 - **Montos en `Decimal`** y `NUMERIC(12,2)`, nunca en `float`.
 
 ## Preguntas al Product Owner
