@@ -1,6 +1,7 @@
 """Tests de punta a punta contra Postgres. Se corren con `docker compose run --rm app pytest`."""
 import os
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -30,11 +31,11 @@ def _order(client, quantity: int = 2) -> dict:
     return r.json()
 
 
-def _pay(client, order: dict, event_id: str | None = None):
+def _pay(client, order: dict, payment_id: str | None = None):
     return client.post(
         "/webhooks/payments",
         json={
-            "event_id": event_id or str(uuid.uuid4()),
+            "payment_id": payment_id or str(uuid.uuid4()),
             "order_id": order["id"],
             "type": "payment.approved",
             "amount": order["total"],
@@ -59,8 +60,8 @@ def test_insufficient_stock_returns_409(client):
 def test_duplicated_webhook_marks_paid_once(client):
     _product(client)
     order = _order(client)
-    first = _pay(client, order, event_id="evt-1")
-    second = _pay(client, order, event_id="evt-1")
+    first = _pay(client, order, payment_id="pay-1")
+    second = _pay(client, order, payment_id="pay-1")
     assert first.json() == {"duplicate": False}
     assert second.json() == {"duplicate": True}
     assert client.get(f"/orders/{order['id']}").json()["status"] == "paid"
@@ -91,3 +92,34 @@ def test_partial_refund_over_amount_returns_422(client):
     _pay(client, order)
     r = client.post(f"/orders/{order['id']}/refunds", json={"amount": "5000.00", "reason": "dañado"})
     assert r.status_code == 422
+
+
+def _advance_clock(monkeypatch, delta: timedelta) -> None:
+    from app import service
+
+    later = datetime.now(timezone.utc) + delta
+    monkeypatch.setattr(service, "_now", lambda: later)
+
+
+def test_unpaid_order_expires_and_releases_stock(client, monkeypatch):
+    from app import policies
+
+    _product(client)
+    order = _order(client, quantity=2)
+    _advance_clock(monkeypatch, policies.RESERVATION_TTL + timedelta(seconds=1))
+    r = client.post("/jobs/expire-reservations")
+    assert r.json() == {"expired": [order["id"]]}
+    assert client.get(f"/orders/{order['id']}").json()["status"] == "expired"
+    assert client.get("/products/SKU-1").json()["available"] == 5
+    # Un pago que llega después del vencimiento no revive el pedido.
+    assert _pay(client, order).status_code == 409
+
+
+def test_reservation_within_ttl_is_kept(client, monkeypatch):
+    from app import policies
+
+    _product(client)
+    order = _order(client, quantity=2)
+    _advance_clock(monkeypatch, policies.RESERVATION_TTL - timedelta(minutes=1))
+    assert client.post("/jobs/expire-reservations").json() == {"expired": []}
+    assert client.get(f"/orders/{order['id']}").json()["status"] == "pending"

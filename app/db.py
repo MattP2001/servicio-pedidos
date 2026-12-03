@@ -57,12 +57,12 @@ reservations = Table(
     Column("expires_at", DateTime(timezone=True), nullable=False),
 )
 
-# La clave primaria por event_id es la que hace idempotente al webhook, también con dos
-# entregas del mismo evento procesándose a la vez.
+# La clave primaria por payment_id hace idempotente al webhook (el proveedor entrega at-least-once),
+# también con dos entregas del mismo pago procesándose a la vez.
 payment_events = Table(
     "payment_events",
     metadata,
-    Column("event_id", String, primary_key=True),
+    Column("payment_id", String, primary_key=True),
     Column("order_id", String, ForeignKey("orders.id"), nullable=False),
     Column("type", String, nullable=False),
     Column("amount", Numeric(12, 2), nullable=False),

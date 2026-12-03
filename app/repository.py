@@ -1,6 +1,8 @@
 """Lectura y escritura de los objetos de dominio en Postgres."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
@@ -85,12 +87,18 @@ def save_inventory(conn: Connection, inventory: Inventory) -> None:
         conn.execute(insert(reservations), rows)
 
 
+def orders_with_expired_reservation(conn: Connection, now: datetime) -> list[str]:
+    """Pedidos cuya reserva venció. Ordenados, para bloquearlos siempre en el mismo orden."""
+    query = select(reservations.c.order_id).where(reservations.c.expires_at < now).distinct()
+    return sorted(conn.execute(query).scalars())
+
+
 def record_payment_event(conn: Connection, event: PaymentEvent) -> bool:
     """Inserta el evento si no existía. Devuelve False si era un reenvío."""
     result = conn.execute(
         pg_insert(payment_events)
-        .values(event_id=event.event_id, order_id=event.order_id, type=event.type, amount=event.amount)
-        .on_conflict_do_nothing(index_elements=["event_id"])
-        .returning(payment_events.c.event_id)
+        .values(payment_id=event.payment_id, order_id=event.order_id, type=event.type, amount=event.amount)
+        .on_conflict_do_nothing(index_elements=["payment_id"])
+        .returning(payment_events.c.payment_id)
     )
     return result.scalar_one_or_none() is not None

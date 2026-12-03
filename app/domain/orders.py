@@ -83,6 +83,10 @@ class Order:
     def deliver(self) -> None:
         self._move_to(OrderStatus.DELIVERED)
 
+    def expire(self) -> None:
+        """La reserva de stock venció sin pago. Solo un pedido pendiente puede expirar."""
+        self._move_to(OrderStatus.EXPIRED)
+
     def cancel(self) -> Refund | None:
         """Cancela el pedido. Si ya estaba pagado, devuelve el reembolso total a emitir."""
         if self.status not in policies.CANCELLABLE_STATES:

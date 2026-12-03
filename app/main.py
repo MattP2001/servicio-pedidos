@@ -43,7 +43,7 @@ class OrderIn(BaseModel):
 
 
 class PaymentEventIn(BaseModel):
-    event_id: str
+    payment_id: str
     order_id: str
     type: str
     amount: Decimal
@@ -137,12 +137,18 @@ def refund_order(order_id: str, body: RefundIn) -> dict:
     return _order_out(service.refund_order(order_id, body.amount, body.reason))
 
 
+@app.post("/jobs/expire-reservations")
+def expire_reservations() -> dict:
+    """Pensado para un scheduler que lo llame cada minuto."""
+    return {"expired": service.expire_reservations()}
+
+
 @app.post("/webhooks/payments")
 def payment_webhook(body: PaymentEventIn) -> dict:
     # TODO: verificar la firma del proveedor antes de confiar en el cuerpo.
     if body.type not in {"payment.approved", "payment.rejected"}:
         raise HTTPException(status_code=422, detail="tipo de evento desconocido")
     processed = service.handle_payment_event(
-        PaymentEvent(event_id=body.event_id, order_id=body.order_id, type=body.type, amount=body.amount)
+        PaymentEvent(payment_id=body.payment_id, order_id=body.order_id, type=body.type, amount=body.amount)
     )
     return {"duplicate": not processed}

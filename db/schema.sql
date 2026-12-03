@@ -25,12 +25,12 @@ CREATE TABLE order_lines (
 );
 
 CREATE TABLE payment_events (
-	event_id VARCHAR NOT NULL, 
+	payment_id VARCHAR NOT NULL, 
 	order_id VARCHAR NOT NULL, 
 	type VARCHAR NOT NULL, 
 	amount NUMERIC(12, 2) NOT NULL, 
 	received_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
-	PRIMARY KEY (event_id), 
+	PRIMARY KEY (payment_id), 
 	FOREIGN KEY(order_id) REFERENCES orders (id)
 );
 

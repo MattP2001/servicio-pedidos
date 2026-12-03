@@ -60,3 +60,19 @@ def test_partial_refund_reduces_refundable_amount():
     order = _order(OrderStatus.DELIVERED)
     order.refund(Decimal("1000.00"), reason="un producto llegó dañado")
     assert order.refundable_amount == Decimal("2000.00")
+
+
+def test_pending_order_expires():
+    order = _order()
+    order.expire()
+    assert order.status is OrderStatus.EXPIRED
+
+
+def test_paid_order_cannot_expire():
+    with pytest.raises(InvalidTransition):
+        _order(OrderStatus.PAID).expire()
+
+
+def test_reservation_lasts_fifteen_minutes():
+    # Confirmado por el Product Owner.
+    assert policies.RESERVATION_TTL.total_seconds() == 15 * 60

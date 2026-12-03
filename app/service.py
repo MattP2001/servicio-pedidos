@@ -6,10 +6,11 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import insert, select
+from sqlalchemy.engine import Connection
 
 from app import repository as repo
 from app.db import engine, products
-from app.domain.orders import Order, OrderLine
+from app.domain.orders import Order, OrderLine, OrderStatus
 from app.domain.payments import PaymentEvent
 
 
@@ -37,10 +38,35 @@ def get_product(sku: str) -> dict:
         }
 
 
+def _expire_due_orders(conn: Connection, now: datetime) -> list[str]:
+    """Pasa a `expired` los pedidos pendientes cuya reserva venció y devuelve su stock.
+
+    Bloquea el pedido antes que el stock, en el mismo orden que el webhook de pagos, para que un
+    pago que llega justo al vencer no se cruce con la expiración.
+    """
+    expired: list[str] = []
+    for order_id in repo.orders_with_expired_reservation(conn, now):
+        order = repo.load_order(conn, order_id, for_update=True)
+        inventory = repo.load_inventory(conn, sorted({l.sku for l in order.lines}))
+        inventory.release(order_id)
+        repo.save_inventory(conn, inventory)
+        if order.status is OrderStatus.PENDING:
+            order.expire()
+            repo.save_order(conn, order, previous_refunds=len(order.refunds))
+            expired.append(order_id)
+    return expired
+
+
+def expire_reservations() -> list[str]:
+    """Lo corre un job periódico; además se ejecuta antes de cada pedido nuevo."""
+    with engine().begin() as conn:
+        return _expire_due_orders(conn, _now())
+
+
 def place_order(customer_id: str, items: dict[str, int]) -> Order:
     with engine().begin() as conn:
+        _expire_due_orders(conn, _now())
         inventory = repo.load_inventory(conn, sorted(items))
-        inventory.release_expired(_now())
         prices = {r.sku: r.price for r in conn.execute(select(products).where(products.c.sku.in_(list(items))))}
         missing = set(items) - set(prices)
         if missing:
